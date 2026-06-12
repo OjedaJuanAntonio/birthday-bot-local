@@ -12,15 +12,38 @@ clientes.xlsx ──► node src/index.js ──► Evolution API (localhost:808
 ## 1. Pre-requisitos
 
 - **Node.js 18+** (`node --version` para verificar)
-- **Docker** con Evolution API corriendo (el `docker-compose.yml` está en la carpeta raíz del proyecto)
+- **Docker** con Evolution API corriendo (el `docker-compose.yml` está incluido en este repo; ver paso 1.1)
 - **WhatsApp ya vinculado** a la instancia (QR escaneado, state `"open"`)
+
+### 1.1 Levantar Evolution API con Docker
+
+El `docker-compose.yml` incluido levanta Evolution API v2 + PostgreSQL:
+
+```powershell
+docker compose up -d
+docker compose logs -f evolution-api   # verificar que arrancó sin errores
+```
+
+Luego crear y vincular la instancia (escanear el QR desde WhatsApp → Dispositivos vinculados):
+
+```powershell
+# Crear instancia
+curl -X POST http://localhost:8080/instance/create `
+  -H "apikey: mibot-cumple-2026" -H "Content-Type: application/json" `
+  -d '{\"instanceName\": \"bot-cumple\", \"qrcode\": true}'
+
+# Ver QR
+curl "http://localhost:8080/instance/qrcode/bot-cumple?image=true" -H "apikey: mibot-cumple-2026"
+```
 
 Verificar que Evolution API responde y la instancia está conectada:
 
 ```powershell
-curl http://localhost:8080/instance/connectionState/bot-cumple -H "apikey: TU_API_KEY"
+curl http://localhost:8080/instance/connectionState/bot-cumple -H "apikey: mibot-cumple-2026"
 # Debe devolver: {"instance":{"instanceName":"bot-cumple","state":"open"}}
 ```
+
+> Las carpetas `evolution-data/` y `postgres-data/` se crean al levantar Docker y guardan la sesión de WhatsApp y la base de datos. Están en `.gitignore`: **nunca** se suben al repo.
 
 ## 2. Instalación
 

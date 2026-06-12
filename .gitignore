@@ -6,6 +6,10 @@ node_modules/
 .env.*
 !.env.example
 
+# Datos persistentes de Docker (NUNCA subir: sesión de WhatsApp + base de datos)
+evolution-data/
+postgres-data/
+
 # Logs generados por el bot
 bot.log
 
