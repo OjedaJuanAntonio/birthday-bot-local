@@ -1,0 +1,240 @@
+================================================================================
+  CONTEXTO COMPLETO DEL PROYECTO — Birthday Bot (Bot de cumpleaños WhatsApp)
+  Documento de traspaso para continuar el trabajo desde otra computadora
+  Última actualización: 2026-06-12
+================================================================================
+
+Si estás leyendo esto desde Claude Code en otra máquina (misma cuenta):
+este archivo tiene TODO lo necesario para retomar sin tener que reconstruir
+el contexto. Leelo de arriba a abajo.
+
+
+--------------------------------------------------------------------------------
+1. QUÉ ES ESTE PROYECTO
+--------------------------------------------------------------------------------
+
+Un bot que cada día a las 9 AM detecta qué clientes cumplen años y les manda
+un WhatsApp personalizado con un código de descuento. El envío se hace con
+Evolution API v2 (self-hosted en Docker), NO con la API oficial de Meta.
+
+Existen DOS versiones del bot (hechas en este mismo directorio de trabajo):
+
+  A) birthday-bot-gas/    -> Versión Google Apps Script (lee Google Sheets,
+                             se ejecuta con triggers de GAS, requiere túnel
+                             Ngrok/Cloudflare porque GAS no llega a localhost).
+                             NO está en GitHub.
+
+  B) birthday-bot-local/  -> Versión 100% local (Node.js). Lee un Excel local,
+                             envía por Evolution en localhost:8080, se ejecuta
+                             con el Programador de Tareas de Windows.
+                             ESTA es la que está publicada en GitHub.
+
+REPO PUBLICADO (solo la versión local):
+  https://github.com/OjedaJuanAntonio/birthday-bot-local
+
+
+--------------------------------------------------------------------------------
+2. UBICACIÓN EN EL DISCO (computadora del trabajo)
+--------------------------------------------------------------------------------
+
+  C:\Users\BACKUP-FCIA\Desktop\Claude\BOT WPP\
+  ├── birthday-bot-gas/      (versión GAS, no subida a git)
+  ├── birthday-bot-local/    (versión local, ES el repo git)
+  ├── docker-compose.yml     (copia en la raíz; idéntica a la del repo)
+  ├── evolution-data/        (sesión WhatsApp — NUNCA subir)
+  └── postgres-data/         (base de datos — NUNCA subir)
+
+En casa: cloná el repo donde quieras, p.ej.
+  git clone https://github.com/OjedaJuanAntonio/birthday-bot-local.git
+
+
+--------------------------------------------------------------------------------
+3. ESTRUCTURA DEL REPO (birthday-bot-local/)
+--------------------------------------------------------------------------------
+
+  birthday-bot-local/
+  ├── src/
+  │   ├── index.js          Entry point: orquesta todo y termina con exit 0/1
+  │   ├── config.js         Carga y valida el .env (fail-fast si falta algo)
+  │   ├── excelClient.js    Lee el Excel y actualiza la columna E
+  │   ├── evolutionClient.js Llama a Evolution API (verificar + enviar)
+  │   └── utils.js          Helpers: fecha (TZ Argentina), teléfono, logs
+  ├── clientes.xlsx         Excel de ejemplo (hoja "Clientes", 3 filas ficticias)
+  ├── docker-compose.yml    Evolution API v2 + PostgreSQL
+  ├── .env.example          Template de variables de entorno
+  ├── .gitignore            Ignora node_modules, .env, evolution-data, postgres-data
+  ├── package.json          deps: dotenv + xlsx ; script "start"
+  ├── README.md             Guía completa de setup + Task Scheduler
+  └── CONTEXTO.txt          ESTE archivo
+
+
+--------------------------------------------------------------------------------
+4. STACK TÉCNICO (versión local)
+--------------------------------------------------------------------------------
+
+  - Node.js 18+ con ES Modules (import/export, "type": "module")
+  - fetch nativo de Node (sin node-fetch)
+  - xlsx (SheetJS) para leer/escribir el Excel
+  - dotenv para variables de entorno
+  - Windows Task Scheduler como scheduler (el script corre y termina)
+  - Evolution API v2 en Docker (localhost:8080) + PostgreSQL
+
+
+--------------------------------------------------------------------------------
+5. CONFIGURACIÓN / VARIABLES (.env)
+--------------------------------------------------------------------------------
+
+El repo trae .env.example. Para correr hay que copiarlo a .env:
+  Copy-Item .env.example .env      (PowerShell)
+  cp .env.example .env             (Linux/macOS)
+
+Valores actuales (son de DESARROLLO, ya públicos en el repo):
+
+  EVOLUTION_URL=http://localhost:8080
+  EVOLUTION_API_KEY=mibot-cumple-2026
+  EVOLUTION_INSTANCE_NAME=bot-cumple
+  EXCEL_FILE_PATH=./clientes.xlsx
+  DEFAULT_DISCOUNT_CODE=CUMPLE15
+  BUSINESS_NAME=Mi Negocio
+
+La EVOLUTION_API_KEY debe coincidir con AUTHENTICATION_API_KEY del
+docker-compose.yml (hoy ambas son "mibot-cumple-2026").
+
+
+--------------------------------------------------------------------------------
+6. ESTRUCTURA DEL EXCEL (clientes.xlsx, hoja "Clientes")
+--------------------------------------------------------------------------------
+
+Fila 1 = headers. Datos desde la fila 2.
+
+  Col A: nombre              "María López" (solo se usa el primer nombre)
+  Col B: telefono           "5491112345678" (SIN +, solo dígitos, 10-15)
+  Col C: cumpleanos         "06-15" (formato MM-DD, sin año)
+  Col D: codigo_descuento   "CUMPLE20" (vacío = usa DEFAULT_DISCOUNT_CODE)
+  Col E: enviado_este_anio  "2026" (lo escribe el bot; vacío = nunca enviado)
+
+IMPORTANTE: el teléfono va SIN el símbolo "+". La columna B debe estar
+formateada como Texto en Excel para que no le saque ceros.
+
+
+--------------------------------------------------------------------------------
+7. CÓMO LEVANTAR TODO DESDE CERO (en casa)
+--------------------------------------------------------------------------------
+
+  PASO 1 — Levantar Evolution API (Docker debe estar instalado y corriendo):
+    cd birthday-bot-local
+    docker compose up -d
+    docker compose logs -f evolution-api
+
+  PASO 2 — Crear y vincular la instancia de WhatsApp:
+    curl -X POST http://localhost:8080/instance/create `
+      -H "apikey: mibot-cumple-2026" -H "Content-Type: application/json" `
+      -d '{\"instanceName\": \"bot-cumple\", \"qrcode\": true}'
+
+    # Ver el QR y escanearlo desde WhatsApp -> Dispositivos vinculados:
+    curl "http://localhost:8080/instance/qrcode/bot-cumple?image=true" `
+      -H "apikey: mibot-cumple-2026"
+
+    # Verificar que quedó conectada (state debe ser "open"):
+    curl http://localhost:8080/instance/connectionState/bot-cumple `
+      -H "apikey: mibot-cumple-2026"
+
+  PASO 3 — Instalar dependencias y configurar:
+    npm install
+    Copy-Item .env.example .env
+
+  PASO 4 — Probar manualmente:
+    # Poner una fila en clientes.xlsx con TU número y el MM-DD de HOY (col E vacía)
+    node src/index.js
+    # Debería enviar el WhatsApp y escribir el año en la columna E.
+
+  PASO 5 — Programar con Windows Task Scheduler:
+    Ver sección 5 del README.md (interfaz gráfica o schtasks).
+    Disparador diario 09:00. "Iniciar en" = carpeta del proyecto.
+
+
+--------------------------------------------------------------------------------
+8. LÓGICA DEL BOT (src/index.js, resumen)
+--------------------------------------------------------------------------------
+
+  1. Carga y valida el .env (si falta una var -> exit 1).
+  2. Verifica que la instancia esté "open" (si no -> exit 1, no envía nada).
+  3. Lee el Excel (leerClientes) con rowIndex real de cada fila.
+  4. Calcula hoy MM-DD y año actual en zona America/Argentina/Buenos_Aires.
+  5. Filtra: teléfono válido + cumpleaños == hoy + enviado != año actual.
+  6. Por cada cumpleañero: arma el mensaje, lo envía, y SI tiene éxito
+     escribe el año en la columna E INMEDIATAMENTE (no al final, para que
+     un crash a mitad no pierda lo ya enviado). Espera 3s entre envíos.
+     Un fallo individual no corta el loop (try/catch por cliente).
+  7. Imprime resumen { total, enviados, omitidos, errores }.
+  8. Sale con process.exit(0) para que el Task Scheduler detecte el resultado.
+
+Mensaje que envía:
+  ¡Hola {primerNombre}! 🎂
+  Hoy es tu cumpleaños y desde *{BUSINESS_NAME}* queremos celebrarlo con vos.
+  Usá el código *{codigo}* para obtener tu descuento especial 🎁
+  ¡Válido solo hoy!
+
+
+--------------------------------------------------------------------------------
+9. ESTADO DE GIT
+--------------------------------------------------------------------------------
+
+  Remote:  origin -> https://github.com/OjedaJuanAntonio/birthday-bot-local.git
+  Branch:  main
+
+  Identidad configurada LOCAL en este repo (no global):
+    user.name  = OjedaJuanAntonio
+    user.email = juancho.ojeda11@gmail.com
+  (En casa, si git pide identidad, configurala igual o como prefieras.)
+
+  Commits hasta ahora:
+    1) Bot de cumpleaños local: Node.js + Excel + Evolution API
+    2) Incluir docker-compose.yml en el repo para que sea autoinstalable
+
+  Nota: en Windows aparece el warning "LF will be replaced by CRLF" al hacer
+  add/commit. Es inofensivo (solo finales de línea).
+
+  Nota: la máquina del trabajo NO tiene 'gh' (GitHub CLI) instalado; se usó
+  git directo. El push pide credenciales de GitHub la primera vez.
+
+
+--------------------------------------------------------------------------------
+10. PENDIENTES / IDEAS PARA SEGUIR
+--------------------------------------------------------------------------------
+
+  [ ] SEGURIDAD (antes de producción): la API key "mibot-cumple-2026" y la
+      password de Postgres "evolution" están públicas en el repo. Rotarlas a
+      valores secretos y sacarlas del control de versiones antes de usar el
+      bot con un WhatsApp real expuesto a internet. Hoy quedan así a propósito
+      por ser entorno de desarrollo.
+
+  [ ] La versión GAS (birthday-bot-gas/) NO está en GitHub. Decidir si se sube
+      a otro repo o se deja solo local.
+
+  [ ] El docker-compose del repo usa image: atendai/evolution-api:latest.
+      Para producción conviene fijar una versión concreta (ej: v2.2.3).
+
+  [ ] Opcional: logging a archivo (bot.log) usando un run-bot.cmd con
+      redirección, para auditar cada ejecución del Task Scheduler.
+      (bot.log ya está en .gitignore.)
+
+  [ ] Opcional: manejar el caso de que clientes.xlsx esté abierto en Excel
+      cuando corre el bot (Excel lo bloquea para escritura).
+
+
+--------------------------------------------------------------------------------
+11. DECISIONES YA TOMADAS (para no rediscutir)
+--------------------------------------------------------------------------------
+
+  - Teléfonos SIEMPRE sin "+", solo dígitos (Evolution no acepta el +).
+  - Zona horaria fija: America/Argentina/Buenos_Aires.
+  - La columna E se guarda después de CADA envío exitoso, no al final.
+  - La API key se deja como ejemplo de desarrollo (decisión explícita del
+    usuario en esta sesión).
+  - Solo la versión LOCAL se publicó en GitHub, no la GAS.
+  - Las carpetas evolution-data/ y postgres-data/ NUNCA se suben.
+
+================================================================================
+  FIN DEL CONTEXTO — si algo cambió, actualizá este archivo y volvé a pushear.
+================================================================================
