@@ -1,0 +1,14 @@
+# Dependencias
+node_modules/
+
+# Secretos locales (NO subir)
+.env
+.env.*
+!.env.example
+
+# Logs generados por el bot
+bot.log
+
+# Sistema operativo
+.DS_Store
+Thumbs.db

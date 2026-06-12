@@ -1,0 +1,13 @@
+{
+  "name": "birthday-bot-local",
+  "version": "1.0.0",
+  "description": "Bot de cumpleaños local: Excel + Evolution API + Windows Task Scheduler",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.0.0",
+    "xlsx": "^0.18.5"
+  }
+}
